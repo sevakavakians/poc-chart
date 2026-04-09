@@ -1,0 +1,12 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.backends._legacy:_Backend"
+
+[project]
+name = "poc-chart"
+version = "0.1.0"
+description = "Predictor Operating Characteristic (POC) Chart — a multi-class alternative to ROC curves"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.9"
+dependencies = ["matplotlib>=3.5"]
