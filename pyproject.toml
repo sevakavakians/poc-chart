@@ -1,6 +1,6 @@
 [build-system]
 requires = ["setuptools>=68.0"]
-build-backend = "setuptools.backends._legacy:_Backend"
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "poc-chart"
@@ -10,3 +10,6 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.9"
 dependencies = ["matplotlib>=3.5"]
+
+[tool.setuptools.packages.find]
+include = ["poc_chart*"]
