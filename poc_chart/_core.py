@@ -78,6 +78,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 
 import matplotlib.pyplot as plt
 import matplotlib.axes
+from matplotlib.path import Path as MarkerPath
 
 __all__ = [
     "poc_chart",
@@ -448,6 +449,59 @@ def poc_data_from_metrics(
     )
 
 
+# A custom marker is scaled by its largest coordinate (see _wedge_marker).
+_WEDGE_FRAME = 1.1
+
+
+def _tied_places(predictors: List[PredictorMetrics]) -> List[Tuple[int, int]]:
+    """Each predictor's place among the predictors at its spot, and how many share it.
+
+    Two predictors are at the same spot when their precision and their accuracy
+    agree to six decimal places. A predictor alone at its spot gets ``(0, 1)``.
+    """
+    spots: Dict[Tuple[float, float], List[int]] = {}
+    for i, p in enumerate(predictors):
+        spots.setdefault((round(p.precision, 6), round(p.accuracy, 6)), []).append(i)
+    places = [(0, 1)] * len(predictors)
+    for members in spots.values():
+        for place, i in enumerate(members):
+            places[i] = (place, len(members))
+    return places
+
+
+def _wedge_marker(place: int, tied: int) -> MarkerPath:
+    """The marker of one of ``tied`` predictors that share a spot: its wedge of the circle.
+
+    Wedges start at twelve o'clock and run counterclockwise, so two tied
+    predictors take the left half and the right half.
+
+    matplotlib scales a custom marker by its largest coordinate, and the control
+    points of the curve reach a little beyond the circle, by an amount that
+    depends on the wedge. One unused point at ``_WEDGE_FRAME`` gives every wedge
+    the same scale. ``plot_poc`` draws the wedge ``_WEDGE_FRAME`` times as wide,
+    which gives it the radius of a whole marker.
+    """
+    start = 90.0 + 360.0 * place / tied
+    wedge = MarkerPath.wedge(start, start + 360.0 / tied)
+    return MarkerPath(
+        [(_WEDGE_FRAME, 0.0)] + wedge.vertices.tolist(),
+        [MarkerPath.MOVETO] + wedge.codes.tolist(),
+    )
+
+
+def _shared_dashes(place: int, tied: int):
+    """The dash pattern of one of ``tied`` predictors that share a dashed line.
+
+    A predictor alone on its line gets the usual dashes. Tied predictors each
+    get every ``tied``-th dash of that pattern, so the line shows them in turn.
+    """
+    if tied == 1:
+        return "--"
+    on, off = plt.rcParams["lines.dashed_pattern"][:2]
+    period = on + off
+    return ((tied - place) % tied * period, (on, off + (tied - 1) * period))
+
+
 def plot_poc(
     data: POCChartData,
     *,
@@ -520,30 +574,51 @@ def plot_poc(
         zorder=2,
     )
 
-    # Plot each predictor
+    # Plot each predictor. Predictors with the same precision and accuracy land
+    # on the same spot, where the one drawn last would hide the others. They
+    # share one marker instead, cut into equal wedges, one per predictor.
+    ties = _tied_places(data.predictors)
+
     for i, p in enumerate(data.predictors):
         color = colors[i % len(colors)]
+        label = f"{p.name} (\u03b1={p.alpha:+.2f})"
+        place, tied = ties[i]
 
-        ax.scatter(
-            p.precision, p.accuracy,
-            s=marker_size, c=color, edgecolors="black", linewidths=0.5,
-            zorder=4, label=f"{p.name} (\u03b1={p.alpha:+.2f})",
-        )
+        if tied == 1:
+            ax.scatter(
+                p.precision, p.accuracy,
+                s=marker_size, c=color, edgecolors="black", linewidths=0.5,
+                zorder=4, label=label,
+            )
+        else:
+            ax.scatter(
+                p.precision, p.accuracy,
+                s=marker_size * _WEDGE_FRAME ** 2, c=color, edgecolors="black",
+                linewidths=0.5, zorder=4, marker=_wedge_marker(place, tied),
+            )
+            # The legend keeps a whole marker for every predictor.
+            ax.scatter(
+                [], [],
+                s=marker_size, c=color, edgecolors="black", linewidths=0.5,
+                label=label,
+            )
 
-        # Dashed line showing alpha distance from baseline
+        # Dashed line showing alpha distance from baseline. Tied predictors
+        # take turns along the one line they share.
         if show_alpha:
             ax.plot(
                 [data.baseline, p.precision], [p.accuracy, p.accuracy],
-                color=color, linestyle="--", linewidth=1, alpha=0.6, zorder=3,
+                color=color, linestyle=_shared_dashes(place, tied),
+                linewidth=1, alpha=0.6, zorder=3,
             )
 
-        # Annotation with name
+        # Annotation with name. The names of tied predictors are stacked.
         if annotate:
             ax.annotate(
                 p.name,
                 (p.precision, p.accuracy),
                 textcoords="offset points",
-                xytext=(10, 8),
+                xytext=(10, 8 + 11 * place),
                 fontsize=9,
                 color=color,
                 fontweight="bold",

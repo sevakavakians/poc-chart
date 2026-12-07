@@ -23,6 +23,7 @@ A Python library for evaluating and comparing classification models using **Pred
 - **Vertical cyan line**: The baseline — where random guessing would land for this dataset. For a 3-class problem like Iris, that's 0.33; for 10-class digits, it's 0.10.
 - **Alpha (α)**: The horizontal distance from the baseline to each predictor. Positive alpha means the predictor beats random chance. Negative alpha means it's worse than guessing.
 - **Dashed lines**: Visually connect each predictor to the baseline, making alpha easy to see at a glance.
+- **Tied predictors**: Predictors with the same precision and accuracy share one marker, cut into equal wedges, one per predictor, and they take turns along the dashed line. The legend still lists each of them.
 
 ### Reading the quadrants
 
